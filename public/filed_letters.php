@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit();
@@ -131,7 +132,7 @@ $opposite_lang = $lang === 'si' ? 'en' : 'si';
 
 // --- Filter Date Setup ---
 $filter_date = isset($_GET['filter_date']) && !empty($_GET['filter_date']) ? $_GET['filter_date'] : date('Y-m-d');
-$today_date = $filter_date; // වාර්තාවේ ඉහළින් පෙන්වන දිනය
+$today_date = $filter_date;
 
 // --- Fetch Data (Filter by Date) ---
 $sql = "SELECT letters.*, 
@@ -150,11 +151,18 @@ $sql = "SELECT letters.*,
             INNER JOIN (SELECT letter_id, MAX(id) AS max_id FROM secondary_assignments GROUP BY letter_id) s2 ON s1.id = s2.max_id
         ) sa ON letters.id = sa.letter_id
         WHERE DATE(letters.received_date) = :filter_date
-        ORDER BY letters.id DESC";
+        ORDER BY letters.serial_no ASC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute([':filter_date' => $filter_date]);
 $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// 🟢 විෂයභාර නිලධාරීන් අනුව ලිපි වෙන් කිරීම (Grouping by File Officer)
+$grouped_letters = [];
+foreach ($letters as $row) {
+    $officer = !empty($row['file_officer']) ? $row['file_officer'] : 'Unassigned / නොපවරා ඇත';
+    $grouped_letters[$officer][] = $row;
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?= $lang ?>">
@@ -178,8 +186,6 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', 'Noto Sans Sinhala', sans-serif; }
 
         body { background: var(--bg-light); min-height: 100vh; display: flex; overflow-x: hidden; }
-
-        /* Sidebar styles are loaded via css/sidebar.css */
 
         /* ============ MAIN CONTENT ============ */
         .main-content { flex: 1; margin-left: 270px; display: flex; flex-direction: column; min-height: 100vh; }
@@ -236,16 +242,16 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
         .report-title { text-align: center; font-weight: bold; font-size: 1.2rem; color: #000; margin-bottom: 15px; }
 
         /* Table Styles */
-        .report-table { width: 100%; border-collapse: collapse; font-size: 0.65rem; line-height: 1.2; }
-        .report-table th, .report-table td { border: 1px solid #000; padding: 6px 4px; text-align: left; vertical-align: top; word-wrap: break-word; }
+        .report-table { width: 100%; border-collapse: collapse; font-size: 0.65rem; line-height: 1.2; table-layout: fixed; margin-bottom: 20px; }
+        .report-table th, .report-table td { border: 1px solid #000; padding: 6px 4px; text-align: left; vertical-align: top; word-wrap: break-word; overflow: hidden; }
         .report-table th { background: #e5e7eb; color: #000; font-weight: 700; text-align: center; }
         
         /* Column Widths */
-        .col-serial { width: 10%; text-align: center; }
-        .col-letter-no { width: 10%; text-align: center; }
+        .col-serial { width: 13%; text-align: center; white-space: nowrap; font-size: 0.62rem; }
+        .col-letter-no { width: 11%; text-align: center; }
         .col-sent-date { width: 7%; text-align: center; }
         .col-sender { width: 12%; }
-        .col-desig-inst { width: 14%; }
+        .col-desig-inst { width: 13%; }
         .col-matter { width: 18%; }
         .col-mail { width: 6%; text-align: center; }
         .col-head { width: 9%; }
@@ -256,6 +262,17 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
         .s-col-officer { width: 12%; }
         .s-col-file { width: 8%; }
         .s-col-page { width: 7%; }
+
+        /* Officer Section Title (විෂයභාර නිලධාරීන් අනුව කොටස්) */
+        .officer-group-title {
+            background: #f1f5f9;
+            padding: 8px 12px;
+            font-weight: bold;
+            font-size: 0.85rem;
+            border: 1px solid #000;
+            border-bottom: none;
+            margin-top: 15px;
+        }
 
         /* Footer Signatures */
         .report-footer { display: flex; justify-content: space-between; margin-top: 50px; font-size: 0.9rem; font-weight: bold; }
@@ -270,13 +287,10 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
         .btn-exit { background: #ef4444; }
 
         /* =========================================
-           PRINT STYLES (වෙන වෙනම පිටු 2කට මුද්‍රණය වේ)
+           PRINT STYLES
            ========================================= */
         @media print {
-            @page {
-                size: A4 landscape;
-                margin: 0;
-            }
+            @page { size: A4 landscape; margin: 5mm; }
             body { background: #fff; margin: 0; padding: 0; display: block; }
             .sidebar, .topbar, .floating-actions, .filter-card { display: none !important; }
             .main-content { margin-left: 0 !important; padding: 0 !important; width: 100% !important; }
@@ -288,7 +302,7 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 width: 100% !important;
                 min-height: 100vh !important;
                 page-break-after: always;
-                padding: 10mm 10mm 10mm 25mm !important;
+                padding: 10mm !important;
             }
             .a4-page:last-child { page-break-after: auto; }
 
@@ -301,6 +315,15 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
             .header-text p { font-size: 10pt !important; }
             .header-text h3 { font-size: 12pt !important; }
             .header-right { font-size: 10pt !important; }
+
+            .officer-group-title {
+                background: #e2e8f0 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+                page-break-after: avoid;
+            }
+            
+            .page-break { page-break-before: always !important; }
         }
     </style>
 </head>
@@ -350,58 +373,66 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                 <div class="report-title"><?= $text['report_primary'] ?></div>
 
-                <table class="report-table">
-                    <thead>
-                        <tr>
-                            <th class="col-serial"><?= $text['serial_no'] ?></th>
-                            <th class="col-letter-no"><?= $text['letter_no'] ?></th>
-                            <th class="col-sent-date"><?= $text['sent_date'] ?></th>
-                            <th class="col-sender"><?= $text['sender'] ?></th>
-                            <th class="col-desig-inst"><?= $text['designation'] ?><br><?= $text['institute'] ?></th>
-                            <th class="col-matter"><?= $text['subject'] ?></th>
-                            <th class="col-mail"><?= $text['mail_type'] ?></th>
-                            <th class="col-head"><?= $text['section_head'] ?></th>
-                            <th class="col-task"><?= $text['task'] ?></th>
-                            <th class="col-assign-date"><?= $text['assign_date'] ?></th>
-                            <th class="col-sign"><?= $text['sign'] ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (count($letters) > 0): ?>
-                            <?php foreach ($letters as $row): ?>
+                <!-- 🟢 විෂයභාර නිලධාරීන් අනුව ලිපි පෙන්වීම -->
+                <?php if (count($grouped_letters) > 0): ?>
+                    <?php foreach ($grouped_letters as $officer => $officer_letters): ?>
+                        
+                        <div class="officer-group-title">
+                            විෂයභාර නිලධාරී: <?= htmlspecialchars($officer) ?>
+                        </div>
+
+                        <table class="report-table">
+                            <thead>
                                 <tr>
-                                    <td class="col-serial"><?= htmlspecialchars($row['serial_no'] ?? '-') ?></td>
-                                    <td class="col-letter-no"><?= htmlspecialchars($row['letter_no'] ?? '-') ?></td>
-                                    <td class="col-sent-date"><?= (!empty($row['sent_date'])) ? date('d/m/Y', strtotime($row['sent_date'])) : '-' ?></td>
-                                    <td class="col-sender"><?= htmlspecialchars($row['sender_name']) ?></td>
-                                    <td class="col-desig-inst">
-                                        <?= htmlspecialchars($row['sender_designation'] ?? '') ?><br>
-                                        <?= htmlspecialchars($row['sender_institute'] ?? '') ?>
-                                    </td>
-                                    <td class="col-matter"><?= htmlspecialchars($row['subject']) ?></td>
-                                    <td class="col-mail">
-                                        <?php 
-                                            $mType = strtolower(trim($row['mail_type']));
-                                            if ($mType == 'normal' || $row['mail_type'] == 'සාමාන්‍ය') {
-                                                echo $text['normal_mail'];
-                                            } elseif ($mType == 'registered' || $row['mail_type'] == 'ලියාපදිංචි') {
-                                                echo $text['registered_mail'];
-                                            } else {
-                                                echo htmlspecialchars($row['mail_type']);
-                                            }
-                                        ?>
-                                    </td>
-                                    <td class="col-head"><?= htmlspecialchars($row['section_head'] ?? '') ?></td>
-                                    <td class="col-task"><?= htmlspecialchars($row['work_to_do'] ?? '') ?></td>
-                                    <td class="col-assign-date"><?= (!empty($row['assignment_date'])) ? date('d/m/Y', strtotime($row['assignment_date'])) : '' ?></td>
-                                    <td class="col-sign"></td>
+                                    <th class="col-serial"><?= $text['serial_no'] ?></th>
+                                    <th class="col-letter-no"><?= $text['letter_no'] ?></th>
+                                    <th class="col-sent-date"><?= $text['sent_date'] ?></th>
+                                    <th class="col-sender"><?= $text['sender'] ?></th>
+                                    <th class="col-desig-inst"><?= $text['designation'] ?><br><?= $text['institute'] ?></th>
+                                    <th class="col-matter"><?= $text['subject'] ?></th>
+                                    <th class="col-mail"><?= $text['mail_type'] ?></th>
+                                    <th class="col-head"><?= $text['section_head'] ?></th>
+                                    <th class="col-task"><?= $text['task'] ?></th>
+                                    <th class="col-assign-date"><?= $text['assign_date'] ?></th>
+                                    <th class="col-sign"><?= $text['sign'] ?></th>
                                 </tr>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <tr><td colspan="11" style="text-align:center; padding: 20px;"><?= $text['no_data_found'] ?></td></tr>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($officer_letters as $row): ?>
+                                    <tr>
+                                        <td class="col-serial"><?= htmlspecialchars($row['serial_no'] ?? '-') ?></td>
+                                        <td class="col-letter-no"><?= htmlspecialchars($row['letter_no'] ?? '-') ?></td>
+                                        <td class="col-sent-date"><?= (!empty($row['sent_date'])) ? date('d/m/Y', strtotime($row['sent_date'])) : '-' ?></td>
+                                        <td class="col-sender"><?= htmlspecialchars($row['sender_name']) ?></td>
+                                        <td class="col-desig-inst">
+                                            <?= htmlspecialchars($row['sender_designation'] ?? '') ?><br>
+                                            <?= htmlspecialchars($row['sender_institute'] ?? '') ?>
+                                        </td>
+                                        <td class="col-matter"><?= htmlspecialchars($row['subject']) ?></td>
+                                        <td class="col-mail">
+                                            <?php 
+                                                $mType = strtolower(trim($row['mail_type']));
+                                                if ($mType == 'normal' || $row['mail_type'] == 'සාමාන්‍ය') {
+                                                    echo $text['normal_mail'];
+                                                } elseif ($mType == 'registered' || $row['mail_type'] == 'ලියාපදිංචි') {
+                                                    echo $text['registered_mail'];
+                                                } else {
+                                                    echo htmlspecialchars($row['mail_type']);
+                                                }
+                                            ?>
+                                        </td>
+                                        <td class="col-head"><?= htmlspecialchars($row['section_head'] ?? '') ?></td>
+                                        <td class="col-task"><?= htmlspecialchars($row['work_to_do'] ?? '') ?></td>
+                                        <td class="col-assign-date"><?= (!empty($row['assignment_date'])) ? date('d/m/Y', strtotime($row['assignment_date'])) : '' ?></td>
+                                        <td class="col-sign"></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <table class="report-table"><tr><td colspan="11" style="text-align:center; padding: 20px;"><?= $text['no_data_found'] ?></td></tr></table>
+                <?php endif; ?>
 
                 <div class="report-footer">
                     <div class="sign-box">
@@ -416,7 +447,7 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
             <!-- ========================================== -->
             <!-- පිටුව 2: ද්විතීයික පැවරුම් වාර්තාව (Secondary) -->
             <!-- ========================================== -->
-            <div class="a4-page">
+            <div class="a4-page page-break"> <!-- මෙතන පිටුව කැඩෙනවා -->
                 <div class="report-header">
                     <div class="header-left">
                         <img src="images/logo.jpg" alt="Logo">
@@ -433,60 +464,68 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
                 <div class="report-title"><?= $text['report_secondary'] ?></div>
 
-                <table class="report-table">
-                    <thead>
-                        <tr>
-                            <th class="col-serial"><?= $text['serial_no'] ?></th>
-                            <th class="col-letter-no"><?= $text['letter_no'] ?></th>
-                            <th class="col-sent-date"><?= $text['sent_date'] ?></th>
-                            <th class="col-sender"><?= $text['sender'] ?></th>
-                            <th class="col-desig-inst"><?= $text['designation'] ?><br><?= $text['institute'] ?></th>
-                            <th class="col-matter"><?= $text['subject'] ?></th>
-                            <th class="col-mail"><?= $text['mail_type'] ?></th>
-                            <th class="s-col-officer"><?= $text['file_officer'] ?></th>
-                            <th class="col-task"><?= $text['task'] ?></th>
-                            <th class="col-assign-date"><?= $text['assign_date'] ?></th>
-                            <th class="s-col-file"><?= $text['file_no'] ?></th>
-                            <th class="s-col-page"><?= $text['page_no'] ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (count($letters) > 0): ?>
-                            <?php foreach ($letters as $row): ?>
+                <!-- 🟢 විෂයභාර නිලධාරීන් අනුව ලිපි පෙන්වීම -->
+                <?php if (count($grouped_letters) > 0): ?>
+                    <?php foreach ($grouped_letters as $officer => $officer_letters): ?>
+                        
+                        <div class="officer-group-title">
+                            විෂයභාර නිලධාරී: <?= htmlspecialchars($officer) ?>
+                        </div>
+
+                        <table class="report-table">
+                            <thead>
                                 <tr>
-                                    <td class="col-serial"><?= htmlspecialchars($row['serial_no'] ?? '-') ?></td>
-                                    <td class="col-letter-no"><?= htmlspecialchars($row['letter_no'] ?? '-') ?></td>
-                                    <td class="col-sent-date"><?= (!empty($row['sent_date'])) ? date('d/m/Y', strtotime($row['sent_date'])) : '-' ?></td>
-                                    <td class="col-sender"><?= htmlspecialchars($row['sender_name']) ?></td>
-                                    <td class="col-desig-inst">
-                                        <?= htmlspecialchars($row['sender_designation'] ?? '') ?><br>
-                                        <?= htmlspecialchars($row['sender_institute'] ?? '') ?>
-                                    </td>
-                                    <td class="col-matter"><?= htmlspecialchars($row['subject']) ?></td>
-                                    <td class="col-mail">
-                                        <?php 
-                                            $mType = strtolower(trim($row['mail_type']));
-                                            if ($mType == 'normal' || $row['mail_type'] == 'සාමාන්‍ය') {
-                                                echo $text['normal_mail'];
-                                            } elseif ($mType == 'registered' || $row['mail_type'] == 'ලියාපදිංචි') {
-                                                echo $text['registered_mail'];
-                                            } else {
-                                                echo htmlspecialchars($row['mail_type']);
-                                            }
-                                        ?>
-                                    </td>
-                                    <td class="s-col-officer"><?= htmlspecialchars($row['file_officer'] ?? '') ?></td>
-                                    <td class="col-task"><?= htmlspecialchars($row['work_to_do'] ?? '') ?></td>
-                                    <td class="col-assign-date"><?= (!empty($row['secondary_date'])) ? date('d/m/Y', strtotime($row['secondary_date'])) : '' ?></td>
-                                    <td class="s-col-file"><?= htmlspecialchars($row['file_number'] ?? '') ?></td>
-                                    <td class="s-col-page"><?= htmlspecialchars($row['page_number'] ?? '') ?></td>
+                                    <th class="col-serial"><?= $text['serial_no'] ?></th>
+                                    <th class="col-letter-no"><?= $text['letter_no'] ?></th>
+                                    <th class="col-sent-date"><?= $text['sent_date'] ?></th>
+                                    <th class="col-sender"><?= $text['sender'] ?></th>
+                                    <th class="col-desig-inst"><?= $text['designation'] ?><br><?= $text['institute'] ?></th>
+                                    <th class="col-matter"><?= $text['subject'] ?></th>
+                                    <th class="col-mail"><?= $text['mail_type'] ?></th>
+                                    <th class="s-col-officer"><?= $text['file_officer'] ?></th>
+                                    <th class="col-task"><?= $text['task'] ?></th>
+                                    <th class="col-assign-date"><?= $text['assign_date'] ?></th>
+                                    <th class="s-col-file"><?= $text['file_no'] ?></th>
+                                    <th class="s-col-page"><?= $text['page_no'] ?></th>
                                 </tr>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <tr><td colspan="12" style="text-align:center; padding: 20px;"><?= $text['no_data_found'] ?></td></tr>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($officer_letters as $row): ?>
+                                    <tr>
+                                        <td class="col-serial"><?= htmlspecialchars($row['serial_no'] ?? '-') ?></td>
+                                        <td class="col-letter-no"><?= htmlspecialchars($row['letter_no'] ?? '-') ?></td>
+                                        <td class="col-sent-date"><?= (!empty($row['sent_date'])) ? date('d/m/Y', strtotime($row['sent_date'])) : '-' ?></td>
+                                        <td class="col-sender"><?= htmlspecialchars($row['sender_name']) ?></td>
+                                        <td class="col-desig-inst">
+                                            <?= htmlspecialchars($row['sender_designation'] ?? '') ?><br>
+                                            <?= htmlspecialchars($row['sender_institute'] ?? '') ?>
+                                        </td>
+                                        <td class="col-matter"><?= htmlspecialchars($row['subject']) ?></td>
+                                        <td class="col-mail">
+                                            <?php 
+                                                $mType = strtolower(trim($row['mail_type']));
+                                                if ($mType == 'normal' || $row['mail_type'] == 'සාමාන්‍ය') {
+                                                    echo $text['normal_mail'];
+                                                } elseif ($mType == 'registered' || $row['mail_type'] == 'ලියාපදිංචි') {
+                                                    echo $text['registered_mail'];
+                                                } else {
+                                                    echo htmlspecialchars($row['mail_type']);
+                                                }
+                                            ?>
+                                        </td>
+                                        <td class="s-col-officer"><?= htmlspecialchars($row['file_officer'] ?? '') ?></td>
+                                        <td class="col-task"><?= htmlspecialchars($row['work_to_do'] ?? '') ?></td>
+                                        <td class="col-assign-date"><?= (!empty($row['secondary_date'])) ? date('d/m/Y', strtotime($row['secondary_date'])) : '' ?></td>
+                                        <td class="s-col-file"><?= htmlspecialchars($row['file_number'] ?? '') ?></td>
+                                        <td class="s-col-page"><?= htmlspecialchars($row['page_number'] ?? '') ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <table class="report-table"><tr><td colspan="12" style="text-align:center; padding: 20px;"><?= $text['no_data_found'] ?></td></tr></table>
+                <?php endif; ?>
             </div> <!-- End of Page 2 -->
 
         </div>
@@ -496,15 +535,4 @@ $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <div class="floating-actions">
         <a href="dashboard.php" class="btn btn-exit">🚪 <?= $text['btn_exit'] ?></a>
         <a href="javascript:history.back()" class="btn btn-back">↩️ <?= $text['btn_back'] ?></a>
-        <button onclick="window.print()" class="btn btn-print">🖨️ <?= $text['btn_print'] ?></button>
-    </div>
-
-    <script>
-        function toggleSubmenu(event, id) {
-            event.preventDefault();
-            document.getElementById(id).classList.toggle('active');
-        }
-    </script>
-
-</body>
-</html>
+        <button onclick="window

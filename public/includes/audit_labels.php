@@ -1,0 +1,42 @@
+<?php
+/** Human friendly names + colours for audit actions */
+function audit_action_meta(string $a): array {
+    static $m = [
+        'LOGIN'            => ['පිවිසුම', 'b-green'],
+        'LOGOUT'           => ['ඉවත්වීම', 'b-gray'],
+        'LOGIN_FAILED'     => ['වැරදි පිවිසුම', 'b-red'],
+        'LOGIN_UNLOCK'     => ['පිවිසුම අගුළු හැරීම', 'b-gray'],
+        'LOGIN_BLOCKED'    => ['පිවිසුම අවහිර', 'b-red'],
+        'ACCESS_DENIED'    => ['ප්‍රවේශය ප්‍රතික්ෂේප', 'b-red'],
+        'LETTER_CREATE'    => ['ලිපි ඇතුලත් කිරීම', 'b-blue'],
+        'LETTER_UPDATE'    => ['ලිපි සංස්කරණය', 'b-gold'],
+        'LETTER_DELETE'    => ['ලිපි මැකීම', 'b-red'],
+        'LETTER_COMPLETE'  => ['ලිපි අවසන් කිරීම', 'b-green'],
+        'PRIMARY_ASSIGN'   => ['මූලික පැවරුම', 'b-purple'],
+        'PRIMARY_CHANGE'   => ['මූලික පැවරුම වෙනස්', 'b-purple'],
+        'SECONDARY_ASSIGN' => ['ද්විතීයික පැවරුම', 'b-purple'],
+        'USER_ASSIGN_PRIMARY'   => ['පරිශීලකයාට මූලික පැවරුම', 'b-purple'],
+        'USER_ASSIGN_SECONDARY' => ['පරිශීලකයින්ට ද්විතීයික පැවරුම', 'b-purple'],
+        'OFFICER_UPDATE'   => ['නිලධාරී සටහන්', 'b-gold'],
+        'SCAN_UPLOAD'      => ['Scan උඩුගත', 'b-blue'],
+        'USER_CREATE'      => ['පරිශීලක සෑදීම', 'b-blue'],
+        'USER_BULK_CREATE' => ['පරිශීලක සෑදීම (Bulk)', 'b-blue'],
+        'USER_UPDATE'      => ['පරිශීලක වෙනස්', 'b-gold'],
+        'USER_ENABLE'      => ['ගිණුම සක්‍රිය', 'b-green'],
+        'USER_DISABLE'     => ['ගිණුම අක්‍රිය', 'b-red'],
+        'PASSWORD_RESET'   => ['මුරපදය Reset', 'b-gold'],
+        'PASSWORD_CHANGE'  => ['මුරපදය වෙනස්', 'b-gold'],
+        'PROFILE_UPDATE'   => ['Profile වෙනස', 'b-gold'],
+        'EXPORT'           => ['Export / Print', 'b-gray'],
+        'PC_REGISTRY'      => ['PC නාම යාවත්කාලීන', 'b-gray'],
+        'SYSTEM_UPGRADE'   => ['පද්ධති යාවත්කාලීන', 'b-gray'],
+        'BACKUP_CREATE'    => ['Backup සෑදීම', 'b-green'],
+        'BACKUP_UPLOAD'    => ['Backup Cloud යැවීම', 'b-blue'],
+        'BACKUP_DOWNLOAD'  => ['Backup Download', 'b-gold'],
+        'BACKUP_DELETE'    => ['Backup මැකීම', 'b-red'],
+        'BACKUP_FAILED'    => ['Backup අසාර්ථක', 'b-red'],
+        'BACKUP_SETTINGS'  => ['Backup Settings', 'b-gray'],
+        'AUDIT_VERIFY'     => ['Log පරීක්ෂාව', 'b-gray'],
+    ];
+    return $m[$a] ?? [$a, 'b-gray'];
+}

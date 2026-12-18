@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/bootstrap.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -206,14 +207,72 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_secondary'])) {
         } catch (Exception $eL) {}
 
         $_SESSION['last_letter_id'] = $letter_id;
-        $message = "<div class='alert alert-success'>✅ " . ($lang === 'si' ? 'දත්ත සාර්ථකව සුරකින ලදී! <a href=\"search.php\" style=\"color:#fff; text-decoration:underline; font-weight:bold; margin-left:10px;\">ලිපි සියල්ල - සෙවීම වෙත යන්න ➡️</a>' : 'Data successfully saved! <a href=\"search.php\" style=\"color:#fff; text-decoration:underline; font-weight:bold; margin-left:10px;\">Go to All Letters Search ➡️</a>') . "</div>";
+
+        // Get saved serial number for notification
+        $curStmt = $pdo->prepare("SELECT serial_no, letter_no FROM letters WHERE id = ?");
+        $curStmt->execute([$letter_id]);
+        $curLetterData = $curStmt->fetch(PDO::FETCH_ASSOC);
+        $saved_serial = !empty($curLetterData['serial_no']) ? $curLetterData['serial_no'] : ($curLetterData['letter_no'] ?? '');
+
+        // 🔍 Find the NEXT pending secondary letter (id > curr_id first)
+        $nextStmt = $pdo->prepare("
+            SELECT id FROM letters 
+            WHERE (sec_section IS NULL OR sec_section = '') 
+            AND id > :curr_id 
+            ORDER BY id ASC 
+            LIMIT 1
+        ");
+        $nextStmt->execute([':curr_id' => $letter_id]);
+        $nextPendingId = $nextStmt->fetchColumn();
+
+        if (!$nextPendingId) {
+            // Check any pending letter with id != current letter_id
+            $nextStmt2 = $pdo->prepare("
+                SELECT id FROM letters 
+                WHERE (sec_section IS NULL OR sec_section = '') 
+                AND id != :curr_id 
+                ORDER BY id ASC 
+                LIMIT 1
+            ");
+            $nextStmt2->execute([':curr_id' => $letter_id]);
+            $nextPendingId = $nextStmt2->fetchColumn();
+        }
+
+        if ($nextPendingId) {
+            header("Location: secondary_assign.php?letter_id=" . urlencode($nextPendingId) . "&saved=1&prev_serial=" . urlencode($saved_serial));
+            exit();
+        } else {
+            header("Location: secondary_assign.php?letter_id=" . urlencode($letter_id) . "&saved=1&all_done=1&prev_serial=" . urlencode($saved_serial));
+            exit();
+        }
+
     } catch (PDOException $e) {
         $message = "<div class='alert alert-error'>❌ " . ($lang === 'si' ? 'දෝෂයක්: ' : 'Error: ') . htmlspecialchars($e->getMessage()) . "</div>";
     }
 }
 
-// Check from_primary notification
-if (isset($_GET['from_primary']) && empty($message)) {
+// Check notifications
+if (isset($_GET['saved']) && $_GET['saved'] == '1') {
+    $prev_serial = htmlspecialchars($_GET['prev_serial'] ?? '');
+    $is_all_done = isset($_GET['all_done']) && $_GET['all_done'] == '1';
+    
+    if ($is_all_done) {
+        $message = "<div class='alert alert-success' style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;'>
+            <div>
+                ✅ <strong>{$prev_serial}</strong> " . ($lang === 'si' ? 'සඳහා ද්විතීයික පැවරුම සාර්ථකව සුරකින ලදී!' : 'secondary assignment saved!') . "<br>
+                🎉 <strong>" . ($lang === 'si' ? 'ඇතුලත් කළ සියලුම ලිපි සඳහා ද්විතීයික පැවරීම් සාර්ථකව අවසන් කර ඇත!' : 'All letters have been secondary assigned!') . "</strong>
+            </div>
+            <a href='search.php' class='btn btn-primary' style='padding:8px 16px; font-size:0.85rem; text-decoration:none; white-space:nowrap;'>
+                " . ($lang === 'si' ? 'ලිපි සියල්ල - සෙවීම වෙත යන්න ➡️' : 'Go to All Letters Search ➡️') . "
+            </a>
+        </div>";
+    } else {
+        $message = "<div class='alert alert-success'>
+            ✅ <strong>{$prev_serial}</strong> " . ($lang === 'si' ? 'සඳහා ද්විතීයික පැවරුම සාර්ථකව සුරකින ලදී!' : 'secondary assignment saved!') . "
+            &nbsp;➡️&nbsp; <strong>" . ($lang === 'si' ? 'දැන් ඊළඟ ලිපිය තෝරා ඇත.' : 'Now loaded next letter in sequence.') . "</strong>
+        </div>";
+    }
+} elseif (isset($_GET['from_primary']) && empty($message)) {
     $added_no = htmlspecialchars($_SESSION['last_letter_no'] ?? '');
     $message = "<div class='alert alert-success'>✅ " 
              . ($lang === 'si' 
@@ -222,66 +281,96 @@ if (isset($_GET['from_primary']) && empty($message)) {
              . "</div>";
 }
 
-// --- Fetch Letters ---
-$stmt = $pdo->query("SELECT id, serial_no, letter_no FROM letters ORDER BY id DESC");
+// --- Fetch Letters in Sequential Order (Ascending) ---
+$stmt = $pdo->query("SELECT id, serial_no, letter_no, primary_section, assigned_officer, sec_section FROM letters ORDER BY id ASC");
 $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// අනුක්‍රමික අංකය ENG_YYYY_SERIAL ආකෘතියට හරවන්න
+// අනුක්‍රමික අංකය ENG_YYYY_SERIAL ආකෘතියට හරවන්න සහ වෙන් කර ගන්න
 foreach ($letters as &$letter) {
-    if (empty($letter['serial_no'])) {
-        $letter['serial_no'] = $letter['letter_no'];
-    }
-    $serial_no = $letter['serial_no'];
-    if (!preg_match('/^ENG_\d{4}_/', $serial_no)) {
+    $serial = !empty($letter['serial_no']) ? $letter['serial_no'] : $letter['letter_no'];
+    if (!preg_match('/^ENG_\d{4}_/', $serial)) {
         $currentYear = date('Y');
-        if (preg_match('/^\d{5,6}$/', $serial_no)) {
-            $letter['serial_no'] = 'ENG_' . $currentYear . '_' . $serial_no;
+        if (preg_match('/^\d{5,6}$/', $serial)) {
+            $letter['display_serial'] = 'ENG_' . $currentYear . '_' . $serial;
         } else {
-            $letter['serial_no'] = 'ENG_' . $currentYear . '_' . $serial_no;
+            $letter['display_serial'] = 'ENG_' . $currentYear . '_' . $serial;
         }
+    } else {
+        $letter['display_serial'] = $serial;
     }
+    $letter['is_pending'] = empty($letter['sec_section']);
 }
 unset($letter);
 
 // තෝරාගත් ලිපි අංකය (Auto Fill)
-// හැමතිස්සෙම Add Letter එකේ අලුත්ම ලිපිය auto-select වන පරිදි
 $letter_ids = array_map(function($l) { return (int)$l['id']; }, $letters);
 $selected_letter_id = 0;
+
 if (isset($_GET['letter_id']) && in_array((int)$_GET['letter_id'], $letter_ids)) {
     $selected_letter_id = (int)$_GET['letter_id'];
-} elseif (!empty($letters)) {
-    $selected_letter_id = (int)$letters[0]['id'];
+} else {
+    // 2. Default: Select the FIRST (earliest) letter entered that needs secondary assignment!
+    foreach ($letters as $l) {
+        if ($l['is_pending']) {
+            $selected_letter_id = (int)$l['id'];
+            break;
+        }
+    }
+    // 3. Fallback to first letter in sequence
+    if ($selected_letter_id === 0 && !empty($letters)) {
+        $selected_letter_id = (int)$letters[0]['id'];
+    }
 }
 $_SESSION['last_letter_id'] = $selected_letter_id;
 
-// Fetch Primary Assignments (letters table එකෙන්)
-$stmt2 = $pdo->query("SELECT DISTINCT primary_section, task FROM letters 
-                      WHERE primary_section IS NOT NULL 
-                      AND primary_section != '' 
-                      ORDER BY primary_section ASC");
-$primary_assignments = $stmt2->fetchAll(PDO::FETCH_ASSOC);
+// Navigation helpers
+$prevLetterId = null;
+$nextLetterId = null;
+$currentIndex = -1;
+$pendingCount = 0;
 
-// Section Head Officers List (Database + Default)
-$stmt_sh = $pdo->query("SELECT DISTINCT primary_section FROM letters 
-                        WHERE primary_section IS NOT NULL 
-                        AND primary_section != '' 
-                        ORDER BY primary_section ASC");
-$section_head_officers_db = $stmt_sh->fetchAll(PDO::FETCH_COLUMN);
+foreach ($letters as $idx => $l) {
+    if ($l['is_pending']) $pendingCount++;
+    if ((int)$l['id'] === $selected_letter_id) {
+        $currentIndex = $idx;
+    }
+}
 
-$default_officers = [
-    'A2-Krishantha', 'A3-Deepika', 'A4-Anuradha', 'A5-Sajeewani',
-    'A6-Nisansala', 'A7-Mihirani', 'E1-Rani', 'E2-Dhammika',
-    'E3-Manjula', 'E4-Sajith', 'E5-Chathu', 'E7-Kumari',
-    'HRAO-Nirosha', 'W2-Dilip', 'W3-Sandamali', 'W5-Tharanga',
-    'WSAD-Kumari', 'W7-Durga', 'W8-Kumari'
+if ($currentIndex > 0) {
+    $prevLetterId = $letters[$currentIndex - 1]['id'];
+}
+if ($currentIndex >= 0 && $currentIndex < count($letters) - 1) {
+    $nextLetterId = $letters[$currentIndex + 1]['id'];
+}
+
+// --- Section Head Officers List (Only for Secondary Assignment) ---
+// Database එකෙන් primary_section ඇදගැනීම ඉවත් කර ඇත. 
+// ඔබ ලබා දුන් ලැයිස්තුව පමණක් මෙහි ඇත.
+$section_head_officers = [
+    'A2-Krishantha', 
+    'A3-Deepika', 
+    'A4-Anuradha', 
+    'A5-Sajeewani',
+    'A6-Nisansala', 
+    'A7-Mihirani', 
+    'E1-Rani', 
+    'E2-Dhammika',
+    'E3-Manjula', 
+    'E4-Sajith', 
+    'E5-Chathu', 
+    'E7-Kumari',
+    'HRAO-Nirosha', 
+    'W1', 
+    'W2-Dilip', 
+    'W3-Sandamali', 
+    'W4', 
+    'W5-Tharanga', 
+    'W6',
+    'WSAD-Kumari', 
+    'W7-Durga', 
+    'W8-Kumari'
 ];
 
-$section_head_officers = array_unique(array_merge($section_head_officers_db, $default_officers));
-sort($section_head_officers);
-
-// ==========================================
-// ▼▼▼ අලුතින් එකතු කළ වචන (Secondary Notes සඳහා) ▼▼▼
-// ==========================================
 $secondary_notes_list = [
     'දැනුවත් වුණෙමි',
     'අවශ්‍ය කරුණු සපයන ලදී',
@@ -329,8 +418,6 @@ $secondary_notes_list = [
             display: flex;
             overflow-x: hidden;
         }
-
-        /* Sidebar styles are loaded via css/sidebar.css */
 
         .submenu { display: none; background: rgba(0,0,0,0.2); }
         .submenu.active { display: block; }
@@ -450,18 +537,26 @@ $secondary_notes_list = [
                             <div class="section-label">📄 <?= $text['section_letter'] ?></div>
 
                             <div class="form-group">
-                                <label><?= $text['serial_no'] ?></label>
-                                <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
-                                    <select class="form-control" name="letter_id" id="letter_id" required onchange="fetchLetterDetails()">
+                                <label><?= $text['serial_no'] ?> (අනුක්‍රමික අංකය / Serial No)</label>
+                                <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
+                                    <select class="form-control" name="letter_id" id="letter_id" required onchange="fetchLetterDetails()" style="font-weight: 700; color: #0a1f3d;">
                                         <option value=""><?= $text['select_option'] ?></option>
-                                        <?php foreach ($letters as $letter): ?>
+                                        <?php foreach ($letters as $letter): 
+                                            $badge = $letter['is_pending'] ? '⏳ ' . ($lang === 'si' ? 'පැවරීමට ඇත' : 'Pending') : '✅ ' . ($lang === 'si' ? 'පවරා ඇත' : 'Completed');
+                                        ?>
                                             <option value="<?= $letter['id'] ?>" <?= ($selected_letter_id === (int)$letter['id']) ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars($letter['serial_no']) ?><?= !empty($letter['letter_no']) ? ' (' . htmlspecialchars($letter['letter_no']) . ')' : '' ?>
+                                                <?= htmlspecialchars($letter['display_serial']) ?> - <?= $badge ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
+                                    <?php if ($prevLetterId): ?>
+                                        <a href="secondary_assign.php?letter_id=<?= $prevLetterId ?>" class="btn-sm-icon" title="<?= $lang === 'si' ? 'පෙර ලිපිය' : 'Previous Letter' ?>" style="text-decoration:none;">◀️</a>
+                                    <?php endif; ?>
+                                    <?php if ($nextLetterId): ?>
+                                        <a href="secondary_assign.php?letter_id=<?= $nextLetterId ?>" class="btn-sm-icon" title="<?= $lang === 'si' ? 'ඊළඟ ලිපිය' : 'Next Letter' ?>" style="text-decoration:none;">▶️</a>
+                                    <?php endif; ?>
                                     <span style="color: var(--text-muted); font-size: 0.78rem; white-space: nowrap;">
-                                        <?= count($letters) ?> <?= $text['letters_count'] ?>
+                                        <?= ($currentIndex + 1) ?> / <?= count($letters) ?> (⏳ <?= $pendingCount ?>)
                                     </span>
                                 </div>
                             </div>
@@ -546,7 +641,6 @@ $secondary_notes_list = [
                                 <div class="flex-col">
                                     <label><?= $text['secondary_notes'] ?></label>
                                     
-                                    <!-- ▼▼▼ මෙතන තමයි වෙනස් වුණේ: Textarea එක වෙනුවට Combo Box (Select) එකක් දැම්මා ▼▼▼ -->
                                     <div style="display: flex; gap: 8px;">
                                         <select class="form-control" name="secondary_notes" id="secondary_notes_select" required>
                                             <option value="">-- තෝරන්න --</option>
@@ -609,14 +703,10 @@ $secondary_notes_list = [
                         return;
                     }
                     
-                    const letterNoSelect = document.getElementById('letter_id');
-                    const selectedOption = letterNoSelect.options[letterNoSelect.selectedIndex];
-                    if (data.letter_no) {
-                        selectedOption.text = data.letter_no;
-                    }
-                    
-                    // 1. ලිපි තොරතුරු Auto-Fill
+                    // ලිපි අංකය වෙනම පෙන්වීම
                     document.getElementById('disp_letter_no').value = data.letter_no || "";
+                    
+                    // ලිපි තොරතුරු Auto-Fill
                     document.getElementById('subject').value = data.pa_subject || data.subject || "";
                     
                     let senderDetails = [];
@@ -637,7 +727,7 @@ $secondary_notes_list = [
                         document.getElementById('received_date').value = recDate;
                     }
                     
-                    // 2. මූලික පැවරුම් තොරතුරු Auto-Fill
+                    // මූලික පැවරුම් තොරතුරු Auto-Fill
                     const secHead = data.primary_section_head || "";
                     const task = data.primary_task || "";
                     const notes = data.primary_notes || "";
@@ -648,13 +738,66 @@ $secondary_notes_list = [
                     document.getElementById('primary_notes').value = notes;
                     document.getElementById('primary_assignment_date').value = assignDate;
 
-                    // 3. දත්ත තියෙනවද නැද්ද කියලා බලනවා
+                    // දත්ත තියෙනවද නැද්ද කියලා බලනවා
                     if (noticeEl) {
                         if (!data.has_primary && !secHead && !task && !notes) {
                             noticeEl.style.display = 'block';
                         } else {
                             noticeEl.style.display = 'none';
                         }
+                    }
+
+                    // Secondary fields auto-fill if already assigned
+                    const secHeadVal = data.sec_section_head || "";
+                    const secOfficerSelect = document.getElementById('section_head');
+                    if (secOfficerSelect) {
+                        if (secHeadVal) {
+                            let optExists = false;
+                            for (let i = 0; i < secOfficerSelect.options.length; i++) {
+                                if (secOfficerSelect.options[i].value === secHeadVal) {
+                                    optExists = true;
+                                    break;
+                                }
+                            }
+                            if (!optExists && secHeadVal.trim() !== "") {
+                                let newOpt = document.createElement("option");
+                                newOpt.value = secHeadVal.trim();
+                                newOpt.text = secHeadVal.trim();
+                                secOfficerSelect.appendChild(newOpt);
+                            }
+                            secOfficerSelect.value = secHeadVal;
+                        } else {
+                            secOfficerSelect.value = "";
+                        }
+                    }
+
+                    const secNotesVal = data.sec_notes || "";
+                    const secNotesSelect = document.getElementById('secondary_notes_select');
+                    if (secNotesSelect) {
+                        if (secNotesVal) {
+                            let noteExists = false;
+                            for (let i = 0; i < secNotesSelect.options.length; i++) {
+                                if (secNotesSelect.options[i].value === secNotesVal) {
+                                    noteExists = true;
+                                    break;
+                                }
+                            }
+                            if (!noteExists && secNotesVal.trim() !== "") {
+                                let newOpt = document.createElement("option");
+                                newOpt.value = secNotesVal.trim();
+                                newOpt.text = secNotesVal.trim();
+                                secNotesSelect.appendChild(newOpt);
+                            }
+                            secNotesSelect.value = secNotesVal;
+                        } else {
+                            secNotesSelect.value = "";
+                        }
+                    }
+
+                    const secDateVal = data.sec_date || "<?= date('Y-m-d') ?>";
+                    const secDateInput = document.querySelector('input[name="secondary_date"]');
+                    if (secDateInput) {
+                        secDateInput.value = secDateVal;
                     }
                 })
                 .catch(error => {

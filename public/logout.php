@@ -1,5 +1,7 @@
 <?php
 session_start();
+require_once __DIR__ . '/includes/audit_lib.php';
+if (!empty($_SESSION['user_id']) && audit_is_installed()) { audit_log('LOGOUT', ['description' => 'Logged out']); }
 
 $lang = isset($_SESSION['lang']) ? $_SESSION['lang'] : (isset($_GET['lang']) ? $_GET['lang'] : 'si');
 

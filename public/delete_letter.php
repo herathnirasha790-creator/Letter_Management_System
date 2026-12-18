@@ -1,9 +1,17 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 header('Content-Type: application/json; charset=UTF-8');
 
 if (!isset($_SESSION['user_id'])) {
     echo json_encode(['success' => false, 'error' => 'Unauthorized access. Please login.']);
+    exit();
+}
+
+// Admin only: edit / delete letters
+if (strtolower(trim($_SESSION['role'] ?? '')) !== 'admin') {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'ඔබට ලිපි සංස්කරණය / මකා දැමීමට අවසර නැත. (Admin only)']);
     exit();
 }
 

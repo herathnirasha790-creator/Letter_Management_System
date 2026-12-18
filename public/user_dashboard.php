@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit();
@@ -156,8 +157,11 @@ $sql = "SELECT letters.*,
         WHERE 1=1";
 
 $params = [];
-$sql .= " AND (pa.section_head = :user_name OR sa.section_head = :user_name OR letters.primary_section = :user_name OR letters.sec_section = :user_name)";
+$sql .= " AND (letters.primary_user_id = :uid
+               OR EXISTS (SELECT 1 FROM letter_secondary_users lsu WHERE lsu.letter_id = letters.id AND lsu.user_id = :uid)
+               OR pa.section_head = :user_name OR sa.section_head = :user_name OR letters.primary_section = :user_name OR letters.sec_section = :user_name)";
 $params[':user_name'] = $logged_in_user;
+$params[':uid'] = (int)($_SESSION['user_id'] ?? 0);
 $sql .= " ORDER BY letters.id DESC";
 
 $stmt = $pdo->prepare($sql);

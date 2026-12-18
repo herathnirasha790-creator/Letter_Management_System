@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/bootstrap.php';
 // get_institute_details.php
 header('Content-Type: application/json');
 

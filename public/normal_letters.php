@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit();
@@ -19,7 +20,7 @@ try {
     die("Database Connection Failed: " . $e->getMessage());
 }
 
-// --- Status Toggle Action (Optional quick toggle) ---
+// --- Status Toggle Action ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_status') {
     $letter_id = (int)($_POST['letter_id'] ?? 0);
     $new_status = ($_POST['new_status'] === 'Resolved') ? 'Resolved' : 'Unresolved';
@@ -104,7 +105,11 @@ $t = [
         'no_records' => 'No normal mail letters found.',
         'switch_lang' => 'සිංහල',
         'success_msg' => 'Letter successfully added to Normal Mail list!',
-        'updated_msg' => 'Letter status successfully updated!'
+        'updated_msg' => 'Letter status successfully updated!',
+        'total_letters' => 'Total Letters',
+        'filter_by_date' => 'Filter by Date',
+        'btn_search_date' => 'Get Report',
+        'btn_clear_date' => 'Clear Filter'
     ],
     'si' => [
         'system_name' => 'ඉංජිනේරු දෙපාර්තමේන්තුව',
@@ -171,13 +176,20 @@ $t = [
         'no_records' => 'සාමාන්‍ය තැපැල් ලිපි හමු නොවීය.',
         'switch_lang' => 'English',
         'success_msg' => 'ලිපිය සාර්ථකව සාමාන්‍ය තැපැල් ලැයිස්තුවට එකතු කරන ලදී!',
-        'updated_msg' => 'ලිපියේ තත්ත්වය සාර්ථකව යාවත්කාලීන විය!'
+        'updated_msg' => 'ලිපියේ තත්ත්වය සාර්ථකව යාවත්කාලීන විය!',
+        'total_letters' => 'මුළු ලිපි ගණන',
+        'filter_by_date' => 'දිනය අනුව පෙරහන් කරන්න',
+        'btn_search_date' => 'වාර්තාව ලබාගන්න',
+        'btn_clear_date' => 'පෙරහන ඉවත් කරන්න'
     ]
 ];
 
 $text = $t[$lang];
 
-// Fetch ALL Normal Letters (Both Solved AND Unsolved) with Primary & Secondary Assignments
+// --- Filter Date Setup ---
+$filter_date = isset($_GET['filter_date']) && !empty($_GET['filter_date']) ? $_GET['filter_date'] : '';
+
+// Fetch Normal Letters with Date Filter
 $sql = "SELECT l.id, l.serial_no, l.letter_no, l.sent_date, l.received_date, l.sender_name, l.sender_designation, 
                l.sender_institute, l.subject, l.mail_type, l.status,
                COALESCE(NULLIF(pa.section_head, ''), NULLIF(l.primary_section, ''), l.assigned_officer) AS section_head,
@@ -206,13 +218,20 @@ $sql = "SELECT l.id, l.serial_no, l.letter_no, l.sent_date, l.received_date, l.s
                 GROUP BY letter_id
             ) s2 ON s1.id = s2.max_id
         ) sa ON l.id = sa.letter_id
-        WHERE LOWER(TRIM(l.mail_type)) = 'normal'
-        ORDER BY l.id DESC";
+        WHERE LOWER(TRIM(l.mail_type)) = 'normal'";
 
-$stmt = $pdo->query($sql);
+$params = [];
+if (!empty($filter_date)) {
+    $sql .= " AND DATE(l.received_date) = :filter_date";
+    $params[':filter_date'] = $filter_date;
+}
+
+$sql .= " ORDER BY l.serial_no ASC"; // මෙතන අංක පිළිවෙලට එන්න හැදුවා
+
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
 $letters = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Counts
 $total_count = count($letters);
 $unresolved_count = 0;
 $resolved_count = 0;
@@ -263,8 +282,6 @@ foreach ($letters as $l) {
             display: flex;
             overflow-x: hidden;
         }
-
-        /* Sidebar styles are loaded via css/sidebar.css */
 
         /* ============ MAIN CONTENT ============ */
         .main-content {
@@ -341,6 +358,80 @@ foreach ($letters as $l) {
             flex-direction: column;
             overflow: hidden;
             background-color: var(--bg-light);
+        }
+
+        /* Date Filter Card */
+        .date-filter-card {
+            background: #fff;
+            border-radius: 10px;
+            padding: 15px 20px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+            border: 1px solid #e2e8f0;
+            display: flex;
+            gap: 15px;
+            align-items: flex-end;
+            margin-bottom: 15px;
+            flex-shrink: 0;
+            border-left: 4px solid var(--gold);
+        }
+
+        .date-filter-card .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex: 1;
+            max-width: 300px;
+        }
+
+        .date-filter-card label {
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: #1a2b3c;
+        }
+
+        .date-filter-card input[type="date"] {
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+
+        .date-filter-card .btn-search-date {
+            padding: 10px 20px;
+            background: var(--primary-dark);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 42px;
+            white-space: nowrap;
+        }
+
+        .date-filter-card .btn-search-date:hover {
+            background: var(--primary);
+        }
+
+        .date-filter-card .btn-clear-date {
+            padding: 10px 20px;
+            background: #e2e8f0;
+            color: var(--text-dark);
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 42px;
+            white-space: nowrap;
+        }
+
+        .date-filter-card .btn-clear-date:hover {
+            background: #cbd5e1;
         }
 
         /* Interactive Filter Tabs Ribbon */
@@ -809,6 +900,7 @@ foreach ($letters as $l) {
             .notif-bell-wrapper,
             .notif-box,
             .table-header,
+            .date-filter-card,
             th:nth-child(17),
             td:nth-child(17),
             th:nth-child(18),
@@ -1123,7 +1215,7 @@ foreach ($letters as $l) {
                 <span class="record-count" id="headerCount"><?= $total_count ?> <?= $text['records'] ?></span>
             </h2>
             <div class="lang-switch">
-                <a href="?lang=<?= $opposite_lang ?>">🌐 <?= $text['switch_lang'] ?></a>
+                <a href="?lang=<?= $opposite_lang ?>">🌐 <?= $t[$opposite_lang]['switch_lang'] ?></a>
             </div>
         </div>
 
@@ -1143,6 +1235,22 @@ foreach ($letters as $l) {
                     <span><?= $text['updated_msg'] ?></span>
                 </div>
             <?php endif; ?>
+
+            <!-- Date Filter Card -->
+            <form method="GET" class="date-filter-card">
+                <div class="form-group">
+                    <label><?= $text['filter_by_date'] ?> (Select Date)</label>
+                    <input type="date" name="filter_date" value="<?= $filter_date ?>" required>
+                </div>
+                <button type="submit" class="btn-search-date">
+                    <i class="fas fa-search"></i> <?= $text['btn_search_date'] ?>
+                </button>
+                <?php if (!empty($filter_date)): ?>
+                    <a href="normal_letters.php" class="btn-clear-date" style="text-decoration:none;">
+                        <i class="fas fa-times"></i> <?= $text['btn_clear_date'] ?>
+                    </a>
+                <?php endif; ?>
+            </form>
 
             <!-- Interactive Quick Filter Tabs Ribbon -->
             <div class="stats-ribbon">

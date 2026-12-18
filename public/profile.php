@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit();
@@ -98,7 +99,8 @@ $text = $t[$lang];
 $opposite_lang = $lang === 'si' ? 'en' : 'si';
 
 // --- Get User Data ---
-$stmt = $pdo->query("SELECT * FROM users WHERE id = 1");
+$stmt = $pdo->prepare("SELECT * FROM users WHERE id = ?");
+$stmt->execute([(int)$_SESSION['user_id']]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 $isAdmin = ($user['role'] === 'admin');
 
@@ -107,16 +109,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $new_username = $_POST['username'] ?? $user['username'];
     $new_password = $_POST['password'] ?? "";
     
-    if ($isAdmin) {
-        $new_username = $user['username'];
-    }
+    $new_username = $user['username']; // usernames are fixed (audit trail) – only admin can create users
 
     if (!empty($new_password)) {
         $hashed = password_hash($new_password, PASSWORD_DEFAULT);
-        $updateStmt = $pdo->prepare("UPDATE users SET username = ?, password = ? WHERE id = 1");
+        $updateStmt = $pdo->prepare("UPDATE users SET username = ?, password = ? WHERE id = " . (int)$_SESSION['user_id']);
         $res = $updateStmt->execute([$new_username, $hashed]);
     } else {
-        $updateStmt = $pdo->prepare("UPDATE users SET username = ? WHERE id = 1");
+        $updateStmt = $pdo->prepare("UPDATE users SET username = ? WHERE id = " . (int)$_SESSION['user_id']);
         $res = $updateStmt->execute([$new_username]);
     }
     

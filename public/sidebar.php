@@ -1,7 +1,7 @@
 <?php
 /**
  * Modern Organized No-Scroll Sidebar Component
- * Auto-detects current active page and supports bilingual Sinhala/English & User/Admin roles
+ * Auto-detects current active page and supports bilingual Sinhala/English & Roles (Admin, Person 1, Person 2)
  */
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -10,12 +10,23 @@ if (session_status() === PHP_SESSION_NONE) {
 $curPage = basename($_SERVER['PHP_SELF']);
 $curLang = $lang ?? ($_SESSION['lang'] ?? 'si');
 
-$userRole = strtolower(trim($_SESSION['role'] ?? 'admin'));
+// Role එක ලබා ගැනීම (admin, person1, person2)
+$userRole = strtolower(trim($_SESSION['role'] ?? 'guest'));
 $isAdminUser = ($userRole === 'admin');
+$isPerson1 = ($userRole === 'person1');
+$isPerson2 = ($userRole === 'person2');
 
 $deptName = $text['dept_name'] ?? ($curLang === 'si' ? 'ඉංජිනේරු දෙපාර්තමේන්තුව' : 'Engineering Department');
+
+// ලොග් වෙලා ඉන්න කෙනාගේ නම හෝ Role එක පෙන්වීම
 if ($isAdminUser) {
-    $loginAs = $text['login_as'] ?? ($curLang === 'si' ? 'පිවිසුම : Admin' : 'Login as : Admin');
+    $loginAs = ($curLang === 'si' ? 'පිවිසුම : ' : 'Login as : ') . ($_SESSION['user_name'] ?? 'Admin') . ' (Admin)';
+} elseif ($isPerson1) {
+    $displayName = htmlspecialchars($_SESSION['user_name'] ?? 'Person 1');
+    $loginAs = ($curLang === 'si' ? 'පිවිසුම : ' : 'Login as : ') . $displayName . ' (Data Entry)';
+} elseif ($isPerson2) {
+    $displayName = htmlspecialchars($_SESSION['user_name'] ?? 'Person 2');
+    $loginAs = ($curLang === 'si' ? 'පිවිසුම : ' : 'Login as : ') . $displayName . ' (Secondary)';
 } else {
     $displayName = htmlspecialchars($_SESSION['user_name'] ?? $_SESSION['username'] ?? 'User');
     $loginAs = ($curLang === 'si' ? 'පිවිසුම : ' : 'Login as : ') . $displayName;
@@ -57,8 +68,12 @@ $isReportsOpen = in_array($curPage, ['unresolved.php', 'filed_letters.php', 'ans
     </div>
     
     <div class="sidebar-menu">
+        
+        <!-- ========================================== -->
+        <!-- 1. ADMIN ට පෙනෙන සම්පූර්ණ මෙනුව -->
+        <!-- ========================================== -->
         <?php if ($isAdminUser): ?>
-            <!-- 1. Intake / Mail Group -->
+            <!-- Intake / Mail Group -->
             <a href="dashboard.php" class="menu-item <?= $curPage === 'dashboard.php' ? 'active' : '' ?>">
                 <span class="menu-icon">📥</span>
                 <span><?= htmlspecialchars($lblAddLetter) ?></span>
@@ -78,7 +93,7 @@ $isReportsOpen = in_array($curPage, ['unresolved.php', 'filed_letters.php', 'ans
             
             <div class="menu-divider"></div>
 
-            <!-- 2. Assignments & Workflow Group -->
+            <!-- Assignments & Workflow Group -->
             <a href="primary_assign.php" class="menu-item <?= $curPage === 'primary_assign.php' ? 'active' : '' ?>">
                 <span class="menu-icon">📌</span>
                 <span><?= htmlspecialchars($lblPrimaryAssign) ?></span>
@@ -94,7 +109,7 @@ $isReportsOpen = in_array($curPage, ['unresolved.php', 'filed_letters.php', 'ans
 
             <div class="menu-divider"></div>
 
-            <!-- 3. Status Tracking & Search Group -->
+            <!-- Status Tracking & Search Group -->
             <a href="all_unresolved.php" class="menu-item <?= $curPage === 'all_unresolved.php' ? 'active' : '' ?>">
                 <span class="menu-icon">📋</span>
                 <span><?= htmlspecialchars($lblAllUnresolved) ?></span>
@@ -110,7 +125,7 @@ $isReportsOpen = in_array($curPage, ['unresolved.php', 'filed_letters.php', 'ans
 
             <div class="menu-divider"></div>
 
-            <!-- 4. Reports & Analytics Group -->
+            <!-- Reports & Analytics Group -->
             <a href="monthly_report.php" class="menu-item <?= $curPage === 'monthly_report.php' ? 'active' : '' ?>">
                 <span class="menu-icon">📊</span>
                 <span><?= htmlspecialchars($lblMonthlyReport) ?></span>
@@ -133,19 +148,100 @@ $isReportsOpen = in_array($curPage, ['unresolved.php', 'filed_letters.php', 'ans
                     <span><?= htmlspecialchars($lblRepFiled) ?></span>
                 </a>
             </div>
+
+        <!-- ========================================== -->
+        <!-- 2. PERSON 1 ට පෙනෙන මෙනුව (Data Entry + Primary Assign) -->
+        <!-- ========================================== -->
+            <div class="menu-divider"></div>
+
+            <!-- Administration Group (users / assignments / audit) -->
+            <a href="admin_users.php" class="menu-item <?= $curPage === 'admin_users.php' ? 'active' : '' ?>">
+                <span class="menu-icon">👥</span>
+                <span><?= $curLang === 'si' ? 'පරිශීලක කළමනාකරණය' : 'User Management' ?></span>
+            </a>
+            <a href="audit_log.php" class="menu-item <?= $curPage === 'audit_log.php' ? 'active' : '' ?>">
+                <span class="menu-icon">🧾</span>
+                <span><?= $curLang === 'si' ? 'Audit Log (ක්‍රියාකාරකම් වාර්තාව)' : 'Audit Log' ?></span>
+            </a>
+            <a href="admin_backup.php" class="menu-item <?= $curPage === 'admin_backup.php' ? 'active' : '' ?>">
+                <span class="menu-icon">💾</span>
+                <span><?= $curLang === 'si' ? 'Backup (දත්ත උපස්ථ)' : 'Backup' ?></span>
+            </a>
+            <a href="admin_pcs.php" class="menu-item <?= $curPage === 'admin_pcs.php' ? 'active' : '' ?>">
+                <span class="menu-icon">🖥</span>
+                <span><?= $curLang === 'si' ? 'PC නාම' : 'Computer Names' ?></span>
+            </a>
+
+        <?php elseif ($isPerson1): ?>
+            <a href="dashboard.php" class="menu-item <?= $curPage === 'dashboard.php' ? 'active' : '' ?>">
+                <span class="menu-icon">📥</span>
+                <span><?= htmlspecialchars($lblAddLetter) ?></span>
+            </a>
+            <a href="scanned_letters_hub.php" class="menu-item <?= $curPage === 'scanned_letters_hub.php' ? 'active' : '' ?>">
+                <span class="menu-icon">📷</span>
+                <span><?= htmlspecialchars($lblScanLetters) ?></span>
+            </a>
+            <a href="normal_letters.php" class="menu-item <?= $curPage === 'normal_letters.php' ? 'active' : '' ?>">
+                <span class="menu-icon">✉️</span>
+                <span><?= htmlspecialchars($lblNormalLetters) ?></span>
+            </a>
+            <a href="registered_letters.php" class="menu-item <?= $curPage === 'registered_letters.php' ? 'active' : '' ?>">
+                <span class="menu-icon">📮</span>
+                <span><?= htmlspecialchars($lblRegLetters) ?></span>
+            </a>
+            
+            <div class="menu-divider"></div>
+
+            <a href="primary_assign.php" class="menu-item <?= $curPage === 'primary_assign.php' ? 'active' : '' ?>">
+                <span class="menu-icon">📌</span>
+                <span><?= htmlspecialchars($lblPrimaryAssign) ?></span>
+            </a>
+            <a href="search.php" class="menu-item <?= $curPage === 'search.php' ? 'active' : '' ?>">
+                <span class="menu-icon">🔍</span>
+                <span><?= htmlspecialchars($lblSearch) ?></span>
+            </a>
+
+
+        <!-- ========================================== -->
+        <!-- 3. PERSON 2 ට පෙනෙන මෙනුව (Secondary Assign පමණි) -->
+        <!-- ========================================== -->
+        <?php elseif ($isPerson2): ?>
+            <a href="secondary_assign.php" class="menu-item <?= $curPage === 'secondary_assign.php' ? 'active' : '' ?>">
+                <span class="menu-icon">📎</span>
+                <span><?= htmlspecialchars($lblSecondaryAssign) ?></span>
+            </a>
+            <a href="search.php" class="menu-item <?= $curPage === 'search.php' ? 'active' : '' ?>">
+                <span class="menu-icon">🔍</span>
+                <span><?= htmlspecialchars($lblSearch) ?></span>
+            </a>
+            
+
+        <!-- ========================================== -->
+        <!-- 4. වෙනත් අයට (උදා: සාමාන්‍ය නිලධාරීන්ට) පෙනෙන මෙනුව -->
+        <!-- ========================================== -->
         <?php else: ?>
             <a href="user_dashboard.php" class="menu-item <?= $curPage === 'user_dashboard.php' ? 'active' : '' ?>">
                 <span class="menu-icon">📥</span>
-                <span><?= $curLang === 'si' ? 'සියලු ලිපි' : 'All Letters' ?></span>
+                <span><?= $curLang === 'si' ? 'මගේ ලිපි' : 'My Letters' ?></span>
+            </a>
+            <a href="search.php" class="menu-item <?= $curPage === 'search.php' ? 'active' : '' ?>">
+                <span class="menu-icon">🔍</span>
+                <span><?= htmlspecialchars($lblSearch) ?></span>
             </a>
         <?php endif; ?>
 
         <div class="menu-divider"></div>
 
-        <!-- 5. User Account & Exit Group -->
+        <!-- ========================================== -->
+        <!-- හැමෝටම පොදු අංශය (Profile & Logout) -->
+        <!-- ========================================== -->
         <a href="profile.php" class="menu-item <?= $curPage === 'profile.php' ? 'active' : '' ?>">
             <span class="menu-icon">👤</span>
             <span><?= htmlspecialchars($lblProfile) ?></span>
+        </a>
+        <a href="change_password.php" class="menu-item <?= $curPage === 'change_password.php' ? 'active' : '' ?>">
+            <span class="menu-icon">🔑</span>
+            <span><?= $curLang === 'si' ? 'මුරපදය වෙනස් කිරීම' : 'Change Password' ?></span>
         </a>
         <a href="logout.php" class="menu-item logout">
             <span class="menu-icon">🚪</span>

@@ -1,6 +1,6 @@
 <?php
 session_start();
-if (isset($_SESSION['user_id'])) { header("Location: dashboard.php"); exit(); }
+if (isset($_SESSION['user_id'])) { require_once __DIR__ . '/includes/audit_lib.php'; header("Location: " . audit_home_for_role($_SESSION['role'] ?? 'user')); exit(); }
 $lang = isset($_GET['lang']) ? $_GET['lang'] : 'si';
 $error = isset($_GET['error']) ? $_GET['error'] : '';
 $success = isset($_GET['success']) ? $_GET['success'] : '';
@@ -337,6 +337,12 @@ $success = isset($_GET['success']) ? $_GET['success'] : '';
         <!-- Error Messages -->
         <?php if ($error == 'invalid'): ?>
             <div class="alert alert-error">❌ <?= $lang==='si' ? 'පරිශීලක නාමය හෝ මුරපදය වැරදියි!' : 'Invalid Username or Password!' ?></div>
+        <?php elseif ($error == 'locked'): ?>
+            <div class="alert alert-error">🔒 <?= $lang==='si' ? 'වැරදි උත්සාහ ගණන වැඩියි. විනාඩි ' . max(1,(int)($_GET['m'] ?? 10)) . 'කට පසු නැවත උත්සාහ කරන්න.' : 'Too many failed attempts. Try again after ' . max(1,(int)($_GET['m'] ?? 10)) . ' minute(s).' ?></div>
+        <?php elseif ($error == 'noreg'): ?>
+            <div class="alert alert-error">ℹ️ <?= $lang==='si' ? 'ගිණුම් සාදන්නේ Administrator විසින් පමණි.' : 'Accounts are created by the administrator only.' ?></div>
+        <?php elseif ($error == 'disabled'): ?>
+            <div class="alert alert-error">🚫 <?= $lang==='si' ? 'ඔබගේ ගිණුම අක්‍රියයි. Administrator අමතන්න.' : 'Your account is disabled. Contact the administrator.' ?></div>
         <?php elseif ($error == 'empty'): ?>
             <div class="alert alert-error">❌ <?= $lang==='si' ? 'සියලුම ක්ෂේත්‍ර පුරවන්න!' : 'Please fill all fields!' ?></div>
         <?php endif; ?>
@@ -372,10 +378,7 @@ $success = isset($_GET['success']) ? $_GET['success'] : '';
             </button>
         </form>
 
-        <div class="register-link">
-            <?= $lang==='si' ? 'ගිණුමක් නැද්ද?' : "Don't have an account?" ?>
-            <a href="register.php?lang=<?= $lang ?>"><?= $lang==='si' ? 'ලියාපදිංචි වන්න' : 'Register Now' ?></a>
-        </div>
+        <div class="register-link" style="font-size:.82rem;color:#6b7c8f"><?= $lang==='si' ? 'ගිණුමක් අවශ්‍ය නම් Administrator අමතන්න.' : 'Need an account? Contact the administrator.' ?></div>
 
         <div class="back-home">
             <a href="index.php?lang=<?= $lang ?>">← <?= $lang==='si' ? 'මුල් පිටුවට' : 'Back to Home' ?></a>

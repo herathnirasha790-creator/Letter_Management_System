@@ -1,0 +1,6 @@
+# keep secrets / dumps out of the web
+<FilesMatch "(^\.env$|\.sql$|\.gitignore$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>

@@ -1,10 +1,11 @@
 <?php
+require_once __DIR__ . '/includes/bootstrap.php';
 /**
  * check_overdue_letters.php
  * ප්‍රමාද වෙච්ච ලිපි සඳහා Admin ට notification හදනවා.
  * මේක හැම පැයකට වරක් හෝ දිනපතා run කරන්න.
  */
-session_start();
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 date_default_timezone_set('Asia/Colombo');
 
 $host = 'localhost';

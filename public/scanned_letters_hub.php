@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/includes/bootstrap.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -35,7 +36,26 @@ $t = [
         'switch_lang' => 'සිංහල',
         'menu_scan_letter' => 'Scan Letters',
         'date_uploaded' => 'Uploaded Date',
-        'no_results' => 'No image found for this letter number.'
+        'no_results' => 'No image found for this letter number.',
+        'view_details' => 'View Letter Details',
+        'popup_title' => 'Letter Details',
+        'lbl_serial' => 'Serial Number',
+        'lbl_letter_no' => 'Letter Number',
+        'lbl_institute' => 'Sender Institute',
+        'lbl_sender' => 'Sender',
+        'lbl_designation' => 'Designation',
+        'lbl_address' => 'Address',
+        'lbl_receiver' => 'Receiver (Assigned To)',
+        'lbl_sent_date' => 'Letter Date',
+        'lbl_received_date' => 'Received Date',
+        'lbl_subject' => 'Subject',
+        'lbl_mail_type' => 'Mail Type',
+        'lbl_status' => 'Status',
+        'lbl_scan' => 'Scanned Copy',
+        'letter_not_found' => 'No registered letter was found in the system for this number. Only the scanned copy is available.',
+        'open_new_tab' => 'Open in new tab',
+        'close' => 'Close',
+        'click_hint' => 'Click the image to see the letter details'
     ],
     'si' => [
         'system_name' => 'ඉංජිනේරු දෙපාර්තමේන්තුව - Scan කළ ලිපි',
@@ -54,7 +74,26 @@ $t = [
         'switch_lang' => 'English',
         'menu_scan_letter' => 'Scan කළ ලිපි',
         'date_uploaded' => 'එකතු කළ දිනය',
-        'no_results' => 'මෙම ලිපි අංකයට අදාළ රූපයක් හමු නොවීය.'
+        'no_results' => 'මෙම ලිපි අංකයට අදාළ රූපයක් හමු නොවීය.',
+        'view_details' => 'ලිපියේ විස්තර බලන්න',
+        'popup_title' => 'ලිපියේ විස්තර',
+        'lbl_serial' => 'අනුක්‍රමික අංකය',
+        'lbl_letter_no' => 'ලිපි අංකය',
+        'lbl_institute' => 'එවූ ආයතනය',
+        'lbl_sender' => 'එවූ අය',
+        'lbl_designation' => 'තනතුර',
+        'lbl_address' => 'ලිපිනය',
+        'lbl_receiver' => 'ලබන්නා (පවරා ඇති නිලධාරී)',
+        'lbl_sent_date' => 'ලිපියේ දිනය',
+        'lbl_received_date' => 'ලැබුණු දිනය',
+        'lbl_subject' => 'විෂය',
+        'lbl_mail_type' => 'තැපැල් වර්ගය',
+        'lbl_status' => 'තත්ත්වය',
+        'lbl_scan' => 'Scan කළ පිටපත',
+        'letter_not_found' => 'මෙම අංකයට අදාළ ලියාපදිංචි ලිපියක් පද්ධතියේ හමු නොවීය. Scan කළ පිටපත පමණක් පවතී.',
+        'open_new_tab' => 'නව ටැබ් එකක විවෘත කරන්න',
+        'close' => 'වසන්න',
+        'click_hint' => 'ලිපියේ විස්තර බැලීමට රූපය මත ක්ලික් කරන්න'
     ]
 ];
 
@@ -107,6 +146,54 @@ if (isset($_GET['search_letter']) && trim($_GET['search_letter']) !== '') {
     $stmt = $pdo->prepare("SELECT id, letter_no, image_type, uploaded_at FROM letter_images WHERE letter_no LIKE ? ORDER BY id DESC");
     $stmt->execute(['%' . $search_letter . '%']);
     $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// ==========================================
+// 3. Scan කළ රූපයට අදාළ ලිපියේ විස්තර (Popup එකට)
+// ==========================================
+$letterMap = [];
+foreach ($results as $r) {
+    $no = $r['letter_no'];
+    $L = null;
+    try {
+        $st = $pdo->prepare("SELECT * FROM letters WHERE serial_no = ? OR letter_no = ? ORDER BY id DESC LIMIT 1");
+        $st->execute([$no, $no]);
+        $L = $st->fetch(PDO::FETCH_ASSOC);
+
+        // exact match නැත්නම් අවසාන ඉලක්කම් වලින් සොයන්න (e.g. 012533)
+        if (!$L && preg_match('/(\d{4,})$/', $no, $m)) {
+            $st = $pdo->prepare("SELECT * FROM letters WHERE serial_no LIKE ? OR letter_no = ? ORDER BY id DESC LIMIT 1");
+            $st->execute(['%' . $m[1], $m[1]]);
+            $L = $st->fetch(PDO::FETCH_ASSOC);
+        }
+
+        if ($L) {
+            // Receiver = පවරා ඇති නිලධාරී / අංශ ප්‍රධානී
+            $receiver = trim((string)($L['assigned_officer'] ?? ''));
+            if ($receiver === '') { $receiver = trim((string)($L['primary_section'] ?? '')); }
+            if ($receiver === '') {
+                $q = $pdo->prepare("SELECT section_head FROM primary_assignments WHERE letter_id = ? ORDER BY id DESC LIMIT 1");
+                $q->execute([$L['id']]);
+                $receiver = trim((string)$q->fetchColumn());
+            }
+            $d = function ($v) { return ($v && substr($v, 0, 4) !== '0000') ? $v : ''; };
+            $letterMap[$r['id']] = [
+                'serial_no'          => $L['serial_no'] ?? '',
+                'letter_no'          => $L['letter_no'] ?? '',
+                'sender_institute'   => $L['sender_institute'] ?? '',
+                'sender_name'        => $L['sender_name'] ?? '',
+                'sender_designation' => $L['sender_designation'] ?? '',
+                'sender_address'     => $L['sender_address'] ?? '',
+                'receiver'           => $receiver,
+                'sent_date'          => $d($L['sent_date'] ?? ''),
+                'received_date'      => $d($L['received_date'] ?? ''),
+                'subject'            => $L['subject'] ?? '',
+                'mail_type'          => $L['mail_type'] ?? '',
+                'status'             => $L['status'] ?? '',
+            ];
+        }
+    } catch (PDOException $e) { /* විස්තර නැතිව රූපය පමණක් පෙන්වයි */ }
+    if (!isset($letterMap[$r['id']])) { $letterMap[$r['id']] = null; }
 }
 ?>
 <!DOCTYPE html>
@@ -291,6 +378,41 @@ if (isset($_GET['search_letter']) && trim($_GET['search_letter']) !== '') {
         .image-card iframe { width: 100%; height: 500px; border: 1px solid #cbd5e1; border-radius: 8px; }
         
         .no-data { text-align: center; color: #6b7c8f; padding: 25px; font-style: italic; background: #f8fafc; border-radius: 8px; border: 1px dashed #cbd5e1; }
+
+        /* ============ LETTER DETAILS POPUP ============ */
+        .image-card img { cursor: zoom-in; transition: transform .2s, box-shadow .2s; }
+        .image-card img:hover { transform: scale(1.01); box-shadow: 0 8px 22px rgba(10,31,61,.25); }
+        .click-hint { font-size: .8rem; color: #64748b; margin-bottom: 12px; }
+        .btn-details { margin-top: 14px; width: 100%; padding: 10px 16px; font-size: .92rem; }
+        .pdf-wrap { position: relative; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(10,31,61,.65); backdrop-filter: blur(3px);
+            display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+        .modal-overlay.open { display: flex; animation: fadeIn .2s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .modal-box { background: #fff; border-radius: 18px; width: 100%; max-width: 1150px; max-height: 92vh;
+            display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,.4); }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px;
+            background: linear-gradient(135deg, #0a1f3d, #1e4d7b); color: #fff; }
+        .modal-head h3 { font-size: 1.15rem; font-weight: 700; }
+        .modal-close { background: rgba(255,255,255,.15); border: none; color: #fff; font-size: 1.3rem; width: 36px; height: 36px;
+            border-radius: 50%; cursor: pointer; transition: .2s; }
+        .modal-close:hover { background: #ef4444; }
+        .modal-body { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0; overflow: hidden; min-height: 0; }
+        .modal-preview { background: #eef2f7; padding: 18px; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+        .modal-preview img { max-width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+        .modal-preview iframe { width: 100%; height: 70vh; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+        .modal-preview a.open-tab { font-size: .85rem; color: #1e4d7b; font-weight: 600; text-decoration: none; }
+        .modal-preview a.open-tab:hover { text-decoration: underline; }
+        .modal-details { padding: 22px 26px; overflow-y: auto; }
+        .detail-row { padding: 11px 0; border-bottom: 1px solid #e8edf3; }
+        .detail-row:last-child { border-bottom: none; }
+        .detail-row .dl { font-size: .78rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 3px; }
+        .detail-row .dv { font-size: 1.02rem; font-weight: 600; color: #0a1f3d; word-break: break-word; white-space: pre-line; }
+        .detail-row.hl .dv { color: #1e4d7b; font-size: 1.1rem; }
+        .detail-empty { color: #94a3b8; font-weight: 400; font-style: italic; }
+        .not-found-note { background: #fff7ed; border-left: 4px solid #f59e0b; color: #92400e; padding: 14px 16px; border-radius: 8px; font-weight: 600; }
+        @media (max-width: 860px) { .modal-body { grid-template-columns: 1fr; overflow-y: auto; } .modal-preview iframe { height: 50vh; } }
     </style>
 </head>
 <body>
@@ -362,12 +484,18 @@ if (isset($_GET['search_letter']) && trim($_GET['search_letter']) !== '') {
                                 <?php foreach ($results as $row): ?>
                                     <div class="image-card">
                                         <h4><?= htmlspecialchars($text['serial_or_letter']) ?> <?= htmlspecialchars($row['letter_no']) ?> <br><small style="font-size:0.8rem; color:#64748b; font-weight:normal;">(<?= htmlspecialchars($text['date_uploaded']) ?>: <?= $row['uploaded_at'] ?>)</small></h4>
-                                        
+                                        <div class="click-hint">👆 <?= htmlspecialchars($text['click_hint']) ?></div>
+
                                         <?php if ($row['image_type'] == 'pdf'): ?>
                                             <iframe src="get_image.php?id=<?= $row['id'] ?>"></iframe>
                                         <?php else: ?>
-                                            <img src="get_image.php?id=<?= $row['id'] ?>" alt="Scanned Letter">
+                                            <img src="get_image.php?id=<?= $row['id'] ?>" alt="Scanned Letter"
+                                                 onclick="openLetterModal(<?= (int)$row['id'] ?>)">
                                         <?php endif; ?>
+
+                                        <button type="button" class="btn btn-details" onclick="openLetterModal(<?= (int)$row['id'] ?>)">
+                                            📋 <?= htmlspecialchars($text['view_details']) ?>
+                                        </button>
                                     </div>
                                 <?php endforeach; ?>
                             <?php else: ?>
@@ -381,5 +509,86 @@ if (isset($_GET['search_letter']) && trim($_GET['search_letter']) !== '') {
         </div>
 
     </div>
+
+    <!-- ============ LETTER DETAILS POPUP ============ -->
+    <div class="modal-overlay" id="letterModal" onclick="if(event.target===this) closeLetterModal()">
+        <div class="modal-box">
+            <div class="modal-head">
+                <h3>📋 <?= htmlspecialchars($text['popup_title']) ?></h3>
+                <button type="button" class="modal-close" onclick="closeLetterModal()" title="<?= htmlspecialchars($text['close']) ?>">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-preview" id="modalPreview"></div>
+                <div class="modal-details" id="modalDetails"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const LETTER_DATA = <?= json_encode($letterMap, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        const IMAGE_TYPES = <?= json_encode(array_column($results, 'image_type', 'id')) ?>;
+        const LBL = <?= json_encode([
+            'serial' => $text['lbl_serial'], 'letter_no' => $text['lbl_letter_no'], 'institute' => $text['lbl_institute'],
+            'sender' => $text['lbl_sender'], 'designation' => $text['lbl_designation'], 'address' => $text['lbl_address'],
+            'receiver' => $text['lbl_receiver'], 'sent' => $text['lbl_sent_date'], 'received' => $text['lbl_received_date'],
+            'subject' => $text['lbl_subject'], 'mail_type' => $text['lbl_mail_type'], 'status' => $text['lbl_status'],
+            'not_found' => $text['letter_not_found'], 'open_tab' => $text['open_new_tab'],
+        ], JSON_UNESCAPED_UNICODE) ?>;
+
+        function addRow(container, label, value, highlight) {
+            const row = document.createElement('div');
+            row.className = 'detail-row' + (highlight ? ' hl' : '');
+            const l = document.createElement('div'); l.className = 'dl'; l.textContent = label;
+            const v = document.createElement('div'); v.className = 'dv';
+            if (value && String(value).trim() !== '') { v.textContent = value; }
+            else { v.textContent = '—'; v.classList.add('detail-empty'); }
+            row.appendChild(l); row.appendChild(v); container.appendChild(row);
+        }
+
+        function openLetterModal(imageId) {
+            const preview = document.getElementById('modalPreview');
+            const details = document.getElementById('modalDetails');
+            preview.innerHTML = ''; details.innerHTML = '';
+
+            // වම් පැත්ත: Scan කළ රූපය / PDF
+            const src = 'get_image.php?id=' + imageId;
+            if (IMAGE_TYPES[imageId] === 'pdf') {
+                const f = document.createElement('iframe'); f.src = src; preview.appendChild(f);
+            } else {
+                const im = document.createElement('img'); im.src = src; im.alt = 'Scanned Letter'; preview.appendChild(im);
+            }
+            const a = document.createElement('a'); a.href = src; a.target = '_blank'; a.className = 'open-tab';
+            a.textContent = '↗ ' + LBL.open_tab; preview.appendChild(a);
+
+            // දකුණු පැත්ත: ලිපියේ විස්තර
+            const d = LETTER_DATA[imageId];
+            if (!d) {
+                const n = document.createElement('div'); n.className = 'not-found-note'; n.textContent = '⚠️ ' + LBL.not_found;
+                details.appendChild(n);
+            } else {
+                addRow(details, LBL.serial, d.serial_no, true);
+                addRow(details, LBL.letter_no, d.letter_no, true);
+                addRow(details, LBL.institute, d.sender_institute);
+                addRow(details, LBL.sender, d.sender_name);
+                addRow(details, LBL.designation, d.sender_designation);
+                addRow(details, LBL.address, d.sender_address);
+                addRow(details, LBL.receiver, d.receiver, true);
+                addRow(details, LBL.sent, d.sent_date);
+                addRow(details, LBL.received, d.received_date);
+                addRow(details, LBL.subject, d.subject);
+                addRow(details, LBL.mail_type, d.mail_type);
+                addRow(details, LBL.status, d.status);
+            }
+            document.getElementById('letterModal').classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeLetterModal() {
+            document.getElementById('letterModal').classList.remove('open');
+            document.getElementById('modalPreview').innerHTML = '';
+            document.body.style.overflow = '';
+        }
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLetterModal(); });
+    </script>
 </body>
 </html>

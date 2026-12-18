@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit();
@@ -1123,7 +1124,7 @@ foreach ($letters as $l) {
                 <span class="record-count" id="headerCount"><?= $total_count ?> <?= $text['records'] ?></span>
             </h2>
             <div class="lang-switch">
-                <a href="?lang=<?= $opposite_lang ?>">🌐 <?= $text['switch_lang'] ?></a>
+                <a href="?lang=<?= $opposite_lang ?>">🌐 <?= $t[$opposite_lang]['switch_lang'] ?></a>
             </div>
         </div>
 
